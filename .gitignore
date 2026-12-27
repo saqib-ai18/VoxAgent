@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Node.js
+node_modules/
+dist/
+
+# Build artifacts
+*.egg-info/
+build/
+
+# Local audio recordings and test files
+*.wav
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

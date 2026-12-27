@@ -1,0 +1,86 @@
+import os
+import tempfile
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+
+from backend.app.speech import SpeechToText
+
+from pydantic import BaseModel, Field
+
+from backend.app.llm import LLMService
+
+app = FastAPI(
+    title="VoxAgent",
+    description="A real-time voice-powered AI assistant",
+    version="0.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+speech_service = SpeechToText()
+
+llm_service = LLMService()
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "app": "VoxAgent"}
+
+
+@app.post("/transcribe")
+async def transcribe_audio(file: UploadFile = File(...)):
+
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+
+    if content_type not in ("audio/webm", "audio/wav", "audio/x-wav"):
+        raise HTTPException(status_code=415, detail="Unsupported audio format")
+
+    suffix = ".webm" if content_type == "audio/webm" else ".wav"
+
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+            temp_file.write(await file.read())
+            temp_path = temp_file.name
+
+        transcription = speech_service.transcribe(temp_path)
+
+        return {"text": transcription}
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Audio transcription failed",
+        ) from exc
+
+    finally:
+        if "temp_path" in locals() and os.path.exists(temp_path):
+            os.remove(temp_path)
+
+@app.post("/chat")
+async def chat(request: ChatRequest):
+    if not request.message.strip():
+        raise HTTPException(status_code=422, detail="Message cannot be empty")
+
+    try:
+        response = llm_service.generate_response(request.message)
+
+        return {"response": response}
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="AI response generation failed",
+        ) from exc
