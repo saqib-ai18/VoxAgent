@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
 function App() {
@@ -8,6 +8,23 @@ function App() {
   const [aiResponse, setAiResponse] = useState('')
   const [isThinking, setIsThinking] = useState(false)
   const [error, setError] = useState('')
+
+    useEffect(() => {
+    if (!aiResponse || !('speechSynthesis' in window)) {
+      return
+    }
+
+    window.speechSynthesis.cancel()
+
+    const utterance = new SpeechSynthesisUtterance(aiResponse)
+    utterance.lang = 'en-US'
+
+    window.speechSynthesis.speak(utterance)
+
+    return () => {
+      window.speechSynthesis.cancel()
+    }
+  }, [aiResponse])
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const chunksRef = useRef<Blob[]>([])
