@@ -2,22 +2,22 @@ import os
 from dotenv import load_dotenv
 from openai import OpenAI
 
-load_dotenv()  # Load environment variables from .env file
+load_dotenv()
 
 
 class LLMService:
     def __init__(self):
-        api_key = os.getenv("NVIDIA_API_KEY")
+        api_key = os.getenv("GROQ_API_KEY")
 
         if not api_key:
-            raise RuntimeError("NVIDIA_API_KEY environment variable is not set.")
+            raise RuntimeError("GROQ_API_KEY environment variable is not set.")
 
         self.client = OpenAI(
-            base_url="https://integrate.api.nvidia.com/v1",
+            base_url="https://api.groq.com/openai/v1",
             api_key=api_key,
         )
 
-        self.model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        self.model = "openai/gpt-oss-20b"
 
     def generate_response(self, message: str) -> str:
         response = self.client.chat.completions.create(

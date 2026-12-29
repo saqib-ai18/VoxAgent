@@ -1,5 +1,7 @@
 import os
 import tempfile
+import time
+
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -54,8 +56,10 @@ async def transcribe_audio(file: UploadFile = File(...)):
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
             temp_file.write(await file.read())
             temp_path = temp_file.name
-
+        
+        start_time = time.perf_counter()
         transcription = speech_service.transcribe(temp_path)
+        print(f"Transcription time: {time.perf_counter() - start_time:.2f} seconds")
 
         return {"text": transcription}
 
@@ -75,7 +79,9 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=422, detail="Message cannot be empty")
 
     try:
+        start_time = time.perf_counter()
         response = llm_service.generate_response(request.message)
+        print(f"LLM response time: {time.perf_counter() - start_time:.2f} seconds")
 
         return {"response": response}
 
