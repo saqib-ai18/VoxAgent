@@ -1,182 +1,191 @@
-# VoxAgent 🎙️
+# VoxAgent
 
-**An AI-powered voice assistant built with React, FastAPI, Whisper, and NVIDIA Nemotron.**
+A browser-based, voice-powered AI assistant that listens to your voice, understands your request, executes tools when needed, and responds with streaming text and speech.
 
-VoxAgent converts spoken questions into text, processes them using a Large Language Model (LLM), and displays intelligent responses through a web interface.
+## Features
 
-The goal is to build a lightweight, extensible voice assistant that can eventually support tool calling, conversational memory, and natural voice responses.
+- **Speech Recognition:** Converts microphone audio into text using Faster Whisper.
+- **GPU Acceleration:** Uses NVIDIA CUDA for speech recognition.
+- **LLM Integration:** Uses Groq API with `openai/gpt-oss-20b`.
+- **AI Tool Calling:** Allows the LLM to invoke Python tools, currently including a calculator.
+- **Streaming Responses:** Displays AI responses progressively as they are generated.
+- **Voice Responses:** Uses the browser's Web Speech API to speak responses.
+- **Web Interface:** Built with React, TypeScript, and Vite.
+- **Backend API:** Built with FastAPI.
 
-## ✨ Features
-
-- 🎤 **Voice Input:** Record audio directly through the browser microphone.
-- 📝 **Speech-to-Text:** Transcribe voice recordings using Faster Whisper.
-- 🧠 **AI Intelligence:** Generate responses using NVIDIA Nemotron through NVIDIA NIM.
-- ⚡ **FastAPI Backend:** Handle audio transcription and AI response generation.
-- 💻 **Interactive UI:** React-based interface for voice interactions.
-- 🔊 **Text-to-Speech:** Local TTS module using pyttsx3 (integration in progress).
-
-## 🛠️ Tech Stack
-
-| Category           | Technology              |
-| ------------------ | ----------------------- |
-| Frontend           | React, TypeScript, Vite |
-| Backend            | Python, FastAPI         |
-| Speech Recognition | Faster Whisper          |
-| LLM                | NVIDIA Nemotron         |
-| LLM API            | NVIDIA NIM              |
-| Text-to-Speech     | pyttsx3                 |
-| HTTP Client        | OpenAI Python SDK       |
-
-## 🏗️ Architecture
+## Architecture
 
 ```text
-User
- │
- ▼
-React Frontend
- │
- ▼
 Browser Microphone
- │
- ▼
+       |
+       v
+React + TypeScript
+       |
+       v
 FastAPI Backend
- │
- ▼
-Faster Whisper
-(Speech-to-Text)
- │
- ▼
-NVIDIA Nemotron
-(LLM Processing)
- │
- ▼
-AI-Generated Response
- │
- ▼
-React Frontend
+       |
+       v
+Faster Whisper (CUDA)
+       |
+       v
+Groq LLM
+       |
+       +---- Calculator Tool (Python)
+       |
+       v
+Streaming AI Response
+       |
+       v
+Browser SpeechSynthesis
 ```
 
-## 📂 Project Structure
+## Tech Stack
+
+**Backend**
+- Python 3.11
+- FastAPI
+- Uvicorn
+- Faster Whisper
+- OpenAI Python SDK
+- Groq API
+- Python AST for safe calculator evaluation
+
+**Frontend**
+- React
+- TypeScript
+- Vite
+- Web Speech API
+
+**AI and Infrastructure**
+- NVIDIA CUDA
+- Groq `openai/gpt-oss-20b`
+
+## Project Structure
 
 ```text
 VoxAgent/
-│
-├── backend/
-│   └── app/
-│       ├── main.py
-│       ├── recorder.py
-│       ├── speech.py
-│       ├── voice.py
-│       ├── llm.py
-│       └── tts.py
-│
-├── frontend/
-│   └── src/
-│       ├── App.tsx
-│       ├── App.css
-│       ├── index.css
-│       └── main.tsx
-│
-├── .gitignore
-├── README.md
-└── requirements.txt
+|
+|-- backend/
+|   |-- app/
+|       |-- main.py
+|       |-- speech.py
+|       |-- llm.py
+|       |-- tools.py
+|
+|-- frontend/
+|   |-- src/
+|   |-- package.json
+|
+|-- tests/
+|-- .env
+|-- .gitignore
+|-- requirements.txt
+|-- README.md
 ```
 
-## ⚙️ Getting Started
+## Prerequisites
 
-### Prerequisites
-
-- Python 3.11+
+- Python 3.11
 - Node.js and npm
-- NVIDIA API key
+- NVIDIA GPU with a compatible CUDA environment for the current speech recognition configuration
+- Groq API key
 
-### 1. Clone the Repository
+**Note:** The current Faster Whisper implementation is configured for CUDA and FP16. CPU-only execution requires changing the model configuration.
+
+## Installation
+
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/saqib-ai18/VoxAgent.git
 cd VoxAgent
 ```
 
-### 2. Backend Setup
-
-Create and activate a virtual environment:
-
-**Windows:**
+### 2. Create a Python virtual environment
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+### 3. Install backend dependencies
 
 ```powershell
 pip install -r requirements.txt
 ```
 
-Set your NVIDIA API key:
+### 4. Configure environment variables
 
-```powershell
-$env:NVIDIA_API_KEY="your_api_key"
+Create a `.env` file in the project root:
+
+```env
+GROQ_API_KEY=your_groq_api_key
 ```
 
-Start the backend:
+Never commit your `.env` file or expose your API key.
 
-```powershell
-python -m uvicorn backend.app.main:app --reload --reload-dir backend
-```
-
-Backend runs at:
-
-`http://127.0.0.1:8000`
-
-API documentation:
-
-`http://127.0.0.1:8000/docs`
-
-### 3. Frontend Setup
-
-Open another terminal:
+### 5. Install frontend dependencies
 
 ```powershell
 cd frontend
 npm install
+```
+
+## Running the Application
+
+Start the backend:
+
+```powershell
+cd VoxAgent
+.venv\Scripts\Activate.ps1
+python -m uvicorn backend.app.main:app --reload --reload-dir backend
+```
+
+Start the frontend in another terminal:
+
+```powershell
+cd VoxAgent\frontend
 npm run dev
 ```
 
-Frontend runs at:
+Open the frontend at:
 
-`http://localhost:5173`
+```text
+http://localhost:5173
+```
 
-## 🔐 Environment Variables
+Backend API documentation:
 
-| Variable         | Description                           |
-| ---------------- | ------------------------------------- |
-| `NVIDIA_API_KEY` | API key required to access NVIDIA NIM |
+```text
+http://127.0.0.1:8000/docs
+```
 
-Get an API key from [NVIDIA Developer](https://build.nvidia.com/).
+## API Endpoints
 
-**Security:** Never commit API keys or `.env` files to GitHub.
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Checks backend health |
+| POST | `/transcribe` | Converts uploaded audio into text |
+| POST | `/chat` | Generates an AI response |
+| POST | `/chat/stream` | Streams an AI response |
 
-## 🚀 Future Improvements
+## Running Tests
 
-- [ ] Integrate Text-to-Speech into the web interface.
-- [ ] Implement conversational memory.
-- [ ] Add tool calling and external API integrations.
-- [ ] Support real-time audio streaming.
-- [ ] Implement voice activity detection.
-- [ ] Add interruption handling.
-- [ ] Improve response latency and error handling.
+From the project root:
 
-## 🎯 Project Goal
+```powershell
+python -m unittest discover -s tests -v
+```
 
-VoxAgent is being developed as a practical exploration of voice-based AI systems, combining speech recognition, LLM reasoning, backend APIs, and frontend development into one application.
+## Future Improvements
 
-The long-term goal is to evolve it into an extensible AI voice agent capable of understanding natural language, interacting with external tools, and responding naturally.
+- Conversation context and memory
+- Additional AI tools
+- Improved error handling
+- Deployment and production configuration
 
-## 👨‍💻 Author
+## Author
 
 **Mohammed Saqib**
 
-- GitHub: [@saqib-ai18](https://github.com/saqib-ai18)
-- Portfolio: [saqib-portfolio-psi.vercel.app](https://saqib-portfolio-psi.vercel.app)
+GitHub: [saqib-ai18](https://github.com/saqib-ai18)

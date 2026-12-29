@@ -1,0 +1,14 @@
+# Backend
+fastapi==0.169.0
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+pydantic==2.14.4
+
+# AI and LLM
+faster-whisper==1.2.1
+openai==3.76.1
+python-dotenv==1.2.5
+
+# NVIDIA CUDA dependencies for GPU inference
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.29.0.40
