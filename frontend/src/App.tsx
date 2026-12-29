@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import './App.css'
 
 function App() {
@@ -9,31 +9,30 @@ function App() {
   const [isThinking, setIsThinking] = useState(false)
   const [error, setError] = useState('')
 
-    useEffect(() => {
-    if (!aiResponse || !('speechSynthesis' in window)) {
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+
+  // Send a sentence to the browser's speech queue.
+  const speakSentence = (sentence: string) => {
+    if (!('speechSynthesis' in window)) {
       return
     }
 
-    window.speechSynthesis.cancel()
-
-    const utterance = new SpeechSynthesisUtterance(aiResponse)
+    const utterance = new SpeechSynthesisUtterance(sentence)
     utterance.lang = 'en-US'
+    utterance.rate = 1
 
     window.speechSynthesis.speak(utterance)
-
-    return () => {
-      window.speechSynthesis.cancel()
-    }
-  }, [aiResponse])
-
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
+  }
 
   const handleMicrophone = async () => {
     if (isListening) {
       recorderRef.current?.stop()
       return
     }
+
+    // Stop any speech left from the previous response.
+    window.speechSynthesis?.cancel()
 
     setError('')
     setTranscription('')
@@ -106,7 +105,7 @@ function App() {
 
           try {
             const chatResponse = await fetch(
-              'http://127.0.0.1:8000/chat',
+              'http://127.0.0.1:8000/chat/stream',
               {
                 method: 'POST',
                 headers: {
@@ -116,15 +115,80 @@ function App() {
               },
             )
 
-            const chatData = await chatResponse.json()
-
             if (!chatResponse.ok) {
-              throw new Error(
-                chatData.detail || 'AI response generation failed.',
-              )
+              throw new Error('AI response generation failed.')
             }
 
-            setAiResponse(chatData.response)
+            if (!chatResponse.body) {
+              throw new Error('Streaming response is unavailable.')
+            }
+
+            const reader = chatResponse.body.getReader()
+            const decoder = new TextDecoder()
+
+            let pendingSpeech = ''
+
+            const processSpeech = (text: string, flush = false) => {
+              pendingSpeech += text
+
+              // Extract complete sentences from the received text.
+              const sentencePattern = /[^.!?]+[.!?]+["')\]]*\s*/g
+
+              let match: RegExpExecArray | null
+
+              while ((match = sentencePattern.exec(pendingSpeech)) !== null) {
+                const sentence = match[0].trim()
+
+                if (sentence) {
+                  speakSentence(sentence)
+                }
+              }
+
+              // Keep the unfinished sentence for the next chunk.
+              pendingSpeech = pendingSpeech.replace(
+                sentencePattern,
+                '',
+              )
+
+              // Speak any remaining text when generation finishes.
+              if (flush && pendingSpeech.trim()) {
+                speakSentence(pendingSpeech.trim())
+                pendingSpeech = ''
+              }
+            }
+
+            while (true) {
+              const { done, value } = await reader.read()
+
+              if (done) {
+                break
+              }
+
+              const chunk = decoder.decode(value, { stream: true })
+
+              if (chunk) {
+                console.log(
+                  `[Streaming] +${(performance.now() / 1000).toFixed(2)}s:`,
+                  chunk,
+              )
+
+                setAiResponse((previous) => previous + chunk)
+                processSpeech(chunk)
+              }
+            }
+
+            // Process any remaining decoder content.
+            const remaining = decoder.decode()
+
+            if (remaining) {
+              setAiResponse((previous) => previous + remaining)
+              processSpeech(remaining)
+            }
+
+            // Speak the final unfinished sentence, if any.
+            processSpeech('', true)
+
+            reader.releaseLock()
           } finally {
             setIsThinking(false)
           }
@@ -201,7 +265,7 @@ function App() {
             {isListening
               ? 'Listening to you...'
               : isThinking
-                ? 'Thinking...'
+                ? 'Generating response...'
                 : isTranscribing
                   ? 'Transcribing audio...'
                   : 'Ready when you are'}
@@ -211,7 +275,7 @@ function App() {
             {isListening
               ? 'Speak clearly. Click stop when finished.'
               : isThinking
-                ? 'Nemotron is generating your response.'
+                ? 'Groq is generating your response.'
                 : isTranscribing
                   ? 'Whisper is processing your recording.'
                   : 'Press the microphone to start a conversation.'}
@@ -251,14 +315,18 @@ function App() {
                 <p>{transcription}</p>
                 <span>Your message</span>
 
-                {isThinking ? (
-                  <p>Generating AI response...</p>
-                ) : aiResponse ? (
+                {aiResponse ? (
                   <>
                     <span className="empty-icon">✧</span>
                     <p>{aiResponse}</p>
-                    <span>VoxAgent's response</span>
+                    <span>
+                      {isThinking
+                        ? 'VoxAgent is responding...'
+                        : "VoxAgent's response"}
+                    </span>
                   </>
+                ) : isThinking ? (
+                  <p>Generating AI response...</p>
                 ) : null}
               </>
             ) : (
@@ -272,7 +340,7 @@ function App() {
         </section>
 
         <footer className="footer">
-          Powered by Whisper & NVIDIA Nemotron
+          Powered by Whisper & Groq
         </footer>
       </main>
     </div>

@@ -27,5 +27,23 @@ class LLMService:
             ],
             max_tokens=1024,
         )
+        
+        
 
         return response.choices[0].message.content or ""
+    
+    def stream_response(self, message: str):
+        stream = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "user", "content": message}
+            ],
+            max_tokens=1024,
+            stream=True,
+        )
+
+        for chunk in stream:
+            content = chunk.choices[0].delta.content
+
+            if content:
+                yield content

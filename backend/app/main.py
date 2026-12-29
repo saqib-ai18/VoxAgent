@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from backend.app.llm import LLMService
 
+from fastapi.responses import StreamingResponse
+
 app = FastAPI(
     title="VoxAgent",
     description="A real-time voice-powered AI assistant",
@@ -90,3 +92,17 @@ async def chat(request: ChatRequest):
             status_code=502,
             detail="AI response generation failed",
         ) from exc
+
+
+@app.post("/chat/stream")
+async def chat_stream(request: ChatRequest):
+    if not request.message.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Message cannot be empty",
+        )
+
+    return StreamingResponse(
+        llm_service.stream_response(request.message),
+        media_type="text/plain",
+    )
