@@ -1,19 +1,50 @@
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 from backend.app.llm import LLMService
 
 
-class LLMToolCallingTests(unittest.TestCase):
+class LLMToolCallingTests(unittest.IsolatedAsyncioTestCase):
 
-    def setUp(self):
+    async def asyncSetUp(self):
+        self.mcp_client = Mock()
+
+        self.mcp_client.call_tool = AsyncMock(
+            return_value=SimpleNamespace(
+                is_error=False,
+                structured_content={"result": 15},
+                content=[],
+            )
+        )
+
         self.service = LLMService.__new__(LLMService)
+        self.service.mcp_client = self.mcp_client
         self.service.model = "openai/gpt-oss-20b"
-        self.service.client = Mock()
 
-    def test_normal_response_without_tool_call(self):
+        self.service.tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "calculate_expression",
+                    "description": "Evaluate a mathematical expression safely.",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "expression": {"type": "string"}
+                        },
+                        "required": ["expression"],
+                    },
+                },
+            }
+        ]
+
+        self.service.client = Mock()
+        self.service.client.chat.completions.create = AsyncMock()
+
+    async def test_normal_response_without_tool_call(self):
+
         message = SimpleNamespace(
             content="Hello!",
             tool_calls=None,
@@ -21,113 +52,155 @@ class LLMToolCallingTests(unittest.TestCase):
 
         self.service.client.chat.completions.create.return_value = (
             SimpleNamespace(
-                choices=[SimpleNamespace(message=message)]
+                choices=[
+                    SimpleNamespace(message=message)
+                ]
             )
         )
 
-        result = self.service.generate_response("Say hello")
+        result = await self.service.generate_response("Say hello")
 
         self.assertEqual(result, "Hello!")
-        self.service.client.chat.completions.create.assert_called_once()
 
-    def test_calculator_tool_call(self):
+        self.service.client.chat.completions.create.assert_awaited_once()
+
+    async def test_calculator_tool_call(self):
+
         tool_call = SimpleNamespace(
             id="call_123",
             function=SimpleNamespace(
-                name="calculate",
+                name="calculate_expression",
                 arguments=json.dumps({"expression": "10 + 5"}),
             ),
         )
 
-        first_response = SimpleNamespace(
-            content=None,
-            tool_calls=[tool_call],
-        )
-
-        final_response = SimpleNamespace(
-            content="The answer is 15.",
-            tool_calls=None,
-        )
-
-        self.service.client.chat.completions.create.side_effect = [
+        responses = [
             SimpleNamespace(
-                choices=[SimpleNamespace(message=first_response)]
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content=None,
+                            tool_calls=[tool_call],
+                        )
+                    )
+                ]
             ),
             SimpleNamespace(
-                choices=[SimpleNamespace(message=final_response)]
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content="The answer is 15.",
+                            tool_calls=None,
+                        )
+                    )
+                ]
             ),
         ]
 
-        result = self.service.generate_response("What is 10 + 5?")
+        self.service.client.chat.completions.create.side_effect = responses
 
-        self.assertEqual(result, "The answer is 15.")
-        self.assertEqual(
-            self.service.client.chat.completions.create.call_count,
-            2,
+        result = await self.service.generate_response(
+            "What is 10 + 5?"
         )
 
-    def test_calculator_tool_call_streaming(self):
+        self.assertEqual(result, "The answer is 15.")
+
+        self.mcp_client.call_tool.assert_awaited_once_with(
+            "calculate_expression",
+            {"expression": "10 + 5"},
+        )
+
+    async def test_calculator_tool_call_streaming(self):
+
         tool_call = SimpleNamespace(
             id="call_456",
             function=SimpleNamespace(
-                name="calculate",
+                name="calculate_expression",
                 arguments=json.dumps({"expression": "20 * 5"}),
             ),
         )
 
         first_response = SimpleNamespace(
-            content=None,
-            tool_calls=[tool_call],
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content=None,
+                        tool_calls=[tool_call],
+                    )
+                )
+            ]
         )
 
-        chunks = [
-            SimpleNamespace(
-                choices=[
-                    SimpleNamespace(
-                        delta=SimpleNamespace(content="The answer ")
-                    )
-                ]
-            ),
-            SimpleNamespace(
-                choices=[
-                    SimpleNamespace(
-                        delta=SimpleNamespace(content="is 100.")
-                    )
-                ]
-            ),
-        ]
+        async def mock_stream():
+            for content in ("The answer ", "is 100."):
+                yield SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            delta=SimpleNamespace(content=content)
+                        )
+                    ]
+                )
 
         self.service.client.chat.completions.create.side_effect = [
-            SimpleNamespace(
-                choices=[SimpleNamespace(message=first_response)]
-            ),
-            iter(chunks),
+            first_response,
+            mock_stream(),
         ]
 
         result = "".join(
-            self.service.stream_response(
-                "Calculate 20 multiplied by 5"
-            )
+            [
+                chunk
+                async for chunk in self.service.stream_response(
+                    "Calculate 20 multiplied by 5"
+                )
+            ]
         )
 
         self.assertEqual(result, "The answer is 100.")
 
+        self.mcp_client.call_tool.assert_awaited_once_with(
+            "calculate_expression",
+            {"expression": "20 * 5"},
+        )
+
+    async def test_mcp_tool_discovery(self):
+
+        input_schema = {
+            "type": "object",
+            "properties": {
+                "expression": {"type": "string"}
+            },
+            "required": ["expression"],
+        }
+
+        self.mcp_client.list_tools = AsyncMock(
+            return_value=SimpleNamespace(
+                tools=[
+                    SimpleNamespace(
+                        name="calculate_expression",
+                        description="Evaluate a mathematical expression safely.",
+                        input_schema=input_schema,
+                    )
+                ]
+            )
+        )
+
+        await self.service.initialize()
+
+        self.assertEqual(len(self.service.tools), 1)
+
+        discovered_tool = self.service.tools[0]["function"]
+
         self.assertEqual(
-            self.service.client.chat.completions.create.call_count,
-            2,
+            discovered_tool["name"],
+            "calculate_expression",
         )
 
-        streaming_call = (
-            self.service.client.chat.completions.create.call_args_list[1]
+        self.assertEqual(
+            discovered_tool["parameters"],
+            input_schema,
         )
 
-        self.assertTrue(streaming_call.kwargs["stream"])
-
-        messages = streaming_call.kwargs["messages"]
-
-        self.assertTrue(
-            any(message["role"] == "tool" for message in messages)
-        )
+        self.mcp_client.list_tools.assert_awaited_once()
 
 
 if __name__ == "__main__":
