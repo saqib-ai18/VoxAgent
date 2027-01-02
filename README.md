@@ -1,15 +1,19 @@
 # VoxAgent
 
-A browser-based, voice-powered AI assistant that listens to your voice, understands your request, executes tools when needed, and responds with streaming text and speech.
+A browser-based, voice-powered AI assistant that listens to your voice, understands your requests, executes tools through the Model Context Protocol (MCP), and responds with streaming text and speech.
 
 ## Features
 
 - **Speech Recognition:** Converts microphone audio into text using Faster Whisper.
-- **GPU Acceleration:** Uses NVIDIA CUDA for speech recognition.
+- **GPU Acceleration:** Uses NVIDIA CUDA for GPU-accelerated speech recognition.
 - **LLM Integration:** Uses Groq API with `openai/gpt-oss-20b`.
-- **AI Tool Calling:** Allows the LLM to invoke Python tools, currently including a calculator.
+- **MCP Integration:** Uses the Model Context Protocol (MCP) for structured communication between the LLM and external tools.
+- **AI Tool Calling:** Allows the LLM to discover and execute tools through an MCP client-server architecture.
+- **Calculator Tool:** Evaluates mathematical expressions using a restricted Python AST-based evaluator.
+- **Weather Tool:** Retrieves current weather information for a specified city using the Open-Meteo API.
+- **Time Tool:** Retrieves the current date and time for a specified IANA timezone.
 - **Streaming Responses:** Displays AI responses progressively as they are generated.
-- **Voice Responses:** Uses the browser's Web Speech API to speak responses.
+- **Voice Responses:** Uses the browser's Web Speech API to speak AI responses.
 - **Web Interface:** Built with React, TypeScript, and Vite.
 - **Backend API:** Built with FastAPI.
 
@@ -24,19 +28,41 @@ React + TypeScript
        v
 FastAPI Backend
        |
-       v
-Faster Whisper (CUDA)
-       |
-       v
-Groq LLM
-       |
-       +---- Calculator Tool (Python)
-       |
-       v
-Streaming AI Response
-       |
-       v
-Browser SpeechSynthesis
+       +---- Faster Whisper (CUDA)
+       |          |
+       |          v
+       |      Transcribed Text
+       |          |
+       v          v
+       Groq LLM (GPT-OSS-20B)
+                |
+                v
+             MCP Client
+                |
+                v
+             MCP Server
+                |
+        +-------+-------+
+        |       |       |
+        v       v       v
+    Calculator Weather  Time
+      Tool     Tool     Tool
+        |       |       |
+        v       v       v
+    Python   Open-Meteo ZoneInfo
+     AST       API     Timezones
+                |
+                v
+          Tool Results
+                |
+                v
+          Groq LLM
+                |
+                v
+       Streaming AI Response
+                |
+                v
+       Browser SpeechSynthesis
 ```
 
 ## Tech Stack
@@ -47,8 +73,9 @@ Browser SpeechSynthesis
 - Uvicorn
 - Faster Whisper
 - OpenAI Python SDK
-- Groq API
+- MCP Python SDK
 - Python AST for safe calculator evaluation
+- Python `zoneinfo` for timezone handling
 
 **Frontend**
 - React
@@ -57,8 +84,10 @@ Browser SpeechSynthesis
 - Web Speech API
 
 **AI and Infrastructure**
+- Groq API
+- `openai/gpt-oss-20b`
 - NVIDIA CUDA
-- Groq `openai/gpt-oss-20b`
+- Open-Meteo Weather API
 
 ## Project Structure
 
@@ -71,12 +100,17 @@ VoxAgent/
 |       |-- speech.py
 |       |-- llm.py
 |       |-- tools.py
+|       |-- mcp_server.py
 |
 |-- frontend/
 |   |-- src/
 |   |-- package.json
 |
 |-- tests/
+|   |-- test_llm.py
+|   |-- test_mcp_server.py
+|   |-- test_tools.py
+|
 |-- .env
 |-- .gitignore
 |-- requirements.txt
@@ -96,7 +130,7 @@ VoxAgent/
 
 ### 1. Clone the repository
 
-```bash
+```powershell
 git clone https://github.com/saqib-ai18/VoxAgent.git
 cd VoxAgent
 ```
@@ -105,7 +139,7 @@ cd VoxAgent
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
 ### 3. Install backend dependencies
@@ -133,22 +167,34 @@ npm install
 
 ## Running the Application
 
-Start the backend:
+### Start the backend
+
+From the project root:
 
 ```powershell
 cd VoxAgent
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m uvicorn backend.app.main:app --reload --reload-dir backend
 ```
 
-Start the frontend in another terminal:
+The backend starts at:
+
+```text
+http://127.0.0.1:8000
+```
+
+The MCP server is launched automatically by the backend during application startup.
+
+### Start the frontend
+
+Open another terminal:
 
 ```powershell
 cd VoxAgent\frontend
 npm run dev
 ```
 
-Open the frontend at:
+Open the application at:
 
 ```text
 http://localhost:5173
@@ -160,16 +206,28 @@ Backend API documentation:
 http://127.0.0.1:8000/docs
 ```
 
+## Available MCP Tools
+
+| Tool | Description |
+|---|---|
+| `calculate_expression` | Safely evaluates mathematical expressions. |
+| `get_weather` | Retrieves current weather conditions for a city. |
+| `get_time` | Retrieves the current date and time for an IANA timezone. |
+
+The LLM determines when a tool is needed, requests its execution through the MCP client, and uses the returned result to generate a response.
+
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/health` | Checks backend health |
-| POST | `/transcribe` | Converts uploaded audio into text |
-| POST | `/chat` | Generates an AI response |
-| POST | `/chat/stream` | Streams an AI response |
+| GET | `/health` | Checks backend health. |
+| POST | `/transcribe` | Converts uploaded audio into text. |
+| POST | `/chat` | Generates an AI response. |
+| POST | `/chat/stream` | Streams an AI response. |
 
 ## Running Tests
+
+The project uses Python's built-in `unittest` framework.
 
 From the project root:
 
@@ -177,12 +235,20 @@ From the project root:
 python -m unittest discover -s tests -v
 ```
 
+The test suite covers:
+- Mathematical expression evaluation.
+- Weather and timezone functionality.
+- MCP tool registration and execution.
+- LLM tool-calling behavior.
+- Streaming and non-streaming responses.
+
 ## Future Improvements
 
-- Conversation context and memory
-- Additional AI tools
-- Improved error handling
-- Deployment and production configuration
+- PDF document upload and Retrieval-Augmented Generation (RAG).
+- Conversation context and memory.
+- Additional integrations and AI tools.
+- Improved error handling.
+- Deployment and production configuration.
 
 ## Author
 
